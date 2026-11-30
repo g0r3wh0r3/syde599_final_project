@@ -11,9 +11,10 @@ import threading
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webbrowser
+import textwrap
 
 # --- variables --- # 
-PORT = "COM6"
+PORT = "COM3"
 BAUD = 115200
 
 PRINTER_WIDTH = 384
@@ -26,108 +27,307 @@ REC1_ICON_PATH = BASE_DIR / "rec1_image.png"
 REC2_ICON_PATH = BASE_DIR / "rec1_image.png"
 REC3_ICON_PATH = BASE_DIR / "rec1_image.png"
 
-# dict for what to print for each of the cases 
-CASES = {
-    # case 1
-    1: {
-        # each case will have ranges to randomly pick some vals from for the scan data
-        "metrics": {
-            "hr": (80, 85),
-            "hrv": (20, 25),
-            "resp": (18, 21),
-            "temp": (31.0, 31.3),
-            "sensory": (81, 86),
-            "vagal": (85, 91),
-            "ocular": (48, 56),
-            "circadian": (44, 50),
-            "recovery": (19, 23),
-        },
+# dict for what to print for each of the cases' metrics 
+METRIC_FORMATS = {
+    # const
+    "hr": ("Heart Rate", "bpm", 0),
+    "hrv": ("Heart Rate Variability (RMSSD)", "ms", 0),
+    "resp": ("Respiratory Rate", "breaths/min", 0),
+    "temp": ("Skin Temperature", "C", 1),
+    "eda": ("Electrodermal Activity", "uS", 1),
 
-        "concern": "Environmental overstimulation/ autonomic exhaustion",
+    # case 1
+    "sympathetic": ("Sympathetic Activation Index", "%", 0),
+    "nervous_distress": ("Nervous System Distress Index", "%", 0),
+    "autonomic_recovery": ("Autonomic Recovery Latency", "s", 1),
+
+    # case 2
+    "spo2": ("Blood Oxygen Saturation (SpO2)", "%", 0),
+    "breath_variability": ("Respiratory Variability", "%", 1),
+    "respiratory_recovery": ("Respiratory Recovery Time", "s", 1),
+
+    # case 3
+    "pupil": ("Mean Pupil Diameter", "mm", 1),
+    "light_response": ("Pupillary Light Response Latency", "ms", 0),
+    "light_adaptation": ("Light Adaptation Response", "%", 0),
+    "circadian_phase": ("Circadian Phase Deviation", "h", 1),
+
+    # case 4
+    "auditory": ("Auditory Localization Accuracy", "%", 0),
+    "habituation": ("Auditory Habituation Rate", "%", 0),
+    "auditory_recovery": ("Auditory Recovery Time", "s", 1),
+
+    # case 5
+    "plantar": ("Plantar Skin Temperature", "C", 1),
+    "tactile": ("Tactile Sensitivity Threshold", "score", 0),
+    "contact_response": ("Terrestrial Contact Response Latency", "s", 1),
+
+    # case 6
+    "blink": ("Blink Rate", "blinks/min", 0),
+    "fixation": ("Near-Field Fixation Duration", "s", 1),
+    "gaze": ("Gaze Transition Frequency", "/min", 0),
+
+    # case 7
+    "conductance_response": ("Skin Conductance Response Amplitude", "uS", 1),
+    "stimulus_recovery": ("Environmental Stimulus Recovery Time", "s", 1),
+}
+# dict for what to print for each of the cases
+CASES = {
+    # case 1 (sylvatic retreat)
+    1: {
+        "metrics": {
+            "hr": (82, 86),
+            "hrv": (21, 26),
+            "resp": (18, 21),
+            "temp": (31.0, 31.4),
+            "eda": (7.2, 8.4),
+
+            "sympathetic": (72, 81),
+            "nervous_distress": (79, 86),
+            "autonomic_recovery": (8.2, 12.6),
+        },
+        "index": {
+            "name": "Ecological Sensory Deprivation Index",
+            "range": (84, 88),
+        },
 
         "treatment": "Sylvatic Retreat",
 
         "description": [
             "Private access to a protected mature forest ecosystem",
-            "Uninterrupted access to diverse ecological stimuli, sensory variation, and natural soundscapes",
-            "Respiratory protection against outdoor pollutants provided",
-            "Designed to reduce autonomic load and restore cognitive clarity",
+            "Unrestricted access to diverse ecological stimuli and natural soundscapes",
+            "Respiratory protection provided for outdoor particulate exposure",
+            "Six-hour forest immersion within designated Botani reserve",
         ],
 
         "closing": [
             "Allow nature to restore what the modern environment demands.",
         ],
 
-
         "icon": "rec1_image.png",
-        "video": "video_no_voice.mp4"
+        "video": "video_no_voice.mp4",
     },
 
-    # case 2
+    # case 2 (respira immersion)
     2: {
         "metrics": {
-            "hr": (82, 88),
-            "hrv": (18, 25),
-            "resp": (23, 26),
-            "temp": (30.5, 31.3),
-            "sensory": (70, 79),
-            "vagal": (69, 78),
-            "ocular": (55, 68),
-            "circadian": (38, 44),
-            "recovery": (24, 30),
-        },
+            "hr": (85, 91),
+            "hrv": (16, 22),
+            "resp": (22, 26),
+            "temp": (30.5, 31.1),
+            "eda": (8.5, 9.8),
 
-        "concern": "Environmental respiratory stress",
+            "spo2": (92, 96),
+            "breath_variability": (18.0, 27.0),
+            "respiratory_recovery": (6.5, 11.0),
+        },
+        "index": {
+            "name": "Respiratory Environmental Stress Index",
+            "range": (76, 80),
+        },
 
         "treatment": "Respira Immersion",
 
         "description": [
-            "Indoor immersion within an engineered botanical environment ",
-            "Synthetic botanical systems replicating the restorative properties of forest environments",
-            "99.9% airborne contaminant filtration",
-            "Precisely regulated temperature and humidity",
-            "Designed to boost respiratory wellness, immune performance, and cognitive function",
+            "Indoor immersion within a synthetic botanical environment",
+            "Engineered vegetation with integrated air-filtration systems",
+            "99.9% targeted airborne particulate filtration",
+            "Precisely regulated temperature, humidity, and atmospheric composition",
+            "Extended exposure to simulated forest-derived phyton compounds",
         ],
 
         "closing": [
             "Breathe beyond the limits of your environment.",
         ],
+
         "icon": "rec1_image.png",
-        "video": "video_no_voice.mp4"
+        "video": "video_no_voice.mp4",
     },
 
-    # case 3
+    # case 3 (solar recalibration therapy)
     3: {
         "metrics": {
-            "hr": (72, 76),
-            "hrv": (24, 28),
-            "resp": (16, 20),
-            "temp": (30.5, 31.3),
-            "sensory": (55, 62),
-            "vagal": (50, 60),
-            "ocular": (70, 77),
-            "circadian": (84, 90),
-            "recovery": (24, 30),
-        },
+            "hr": (69, 75),
+            "hrv": (24, 30),
+            "resp": (16, 19),
+            "temp": (30.8, 31.3),
+            "eda": (3.8, 5.0),
 
-        "concern": "Circadian disruption/ artificial light dependence",
+            "pupil": (2.8, 3.5),
+            "light_response": (280, 430),
+            "light_adaptation": (64, 82),
+            "circadian_phase": (2.1, 4.8),
+        },
+        "index": {
+            "name": "Circadian Desynchronization Index",
+            "range": (87, 91),
+        },
 
         "treatment": "Solar Recalibration Therapy",
 
         "description": [
-            "Scheduled access to natural daylight within a controlled solar environment",
-            "Exposure to naturally-occurring light spectra through solar-transmissive domes",
-            "Calibrated to support biological rhythm alignment ",
-            "Designed to improve sleep quality, daytime alertness and performance, and restorative efficiency",
+            "Scheduled exposure to natural daylight within a controlled solar environment",
+            "Access to naturally occurring light spectra through solar-transmissive domes",
+            "Personalized light-exposure duration based on your circadian profile",
+            "Designed to support sleep-wake alignment and daytime alertness",
         ],
 
         "closing": [
             "Allow your body to rediscover the rhythms it was designed to follow.",
         ],
+
         "icon": "rec1_image.png",
-        "video": "video_no_voice.mp4"
+        "video": "video_no_voice.mp4",
     },
 
+    # case 4 (melodic nature therapy)   
+    4: {
+        "metrics": {
+            "hr": (78, 84),
+            "hrv": (19, 25),
+            "resp": (19, 23),
+            "temp": (30.7, 31.2),
+            "eda": (7.6, 8.9),
+
+            "auditory": (48, 63),
+            "habituation": (67, 84),
+            "auditory_recovery": (7.0, 13.0),
+        },
+
+        "index": {
+            "name": "Acoustic Ecological Deprivation Index",
+            "range": (79, 83),
+        },
+
+        "treatment": "Melodic Nature Therapy",
+
+        "description": [
+            "Personalized acoustic immersion at the Botani Auditorial Therapeutic Centre",
+            "Localized recordings of birdsong, wind, water, and wildlife",
+            "60-minute exposure to curated ecological soundscapes",
+            "Sanctuary Tier access to rare and archived species recordings",
+        ],
+
+        "closing": [
+            "Restore your natural frequency.",
+        ],
+
+        "icon": "rec1_image.png",
+        "video": "video_no_voice.mp4",
+    },
+
+    # case 5 (terrestrial contact therapy)
+    5: {
+        "metrics": {
+            "hr": (73, 79),
+            "hrv": (28, 34),
+            "resp": (14, 18),
+            "temp": (31.7, 32.2),
+            "eda": (3.2, 4.4),
+
+            "plantar": (29.4, 31.2),
+            "tactile": (38, 57),
+            "contact_response": (2.4, 5.8),
+        },
+
+        "index": {
+            "name": "Terrestrial Contact Deficit",
+            "range": (71, 75),
+        },
+
+        "treatment": "Terrestrial Contact Therapy",
+
+        "description": [
+            "Supervised access to the Botani Viridian Dome",
+            "Direct tactile contact with soil, grass, stone, and moss",
+            "20-minute terrestrial sensory exposure",
+            "Vegetation maintained at standardized height of 2 in.",
+            "Surface moisture and irregularity maintained within approved tolerances",
+        ],
+
+        "closing": [
+            "Reconnect with the ground beneath you.",
+        ],
+
+        "icon": "rec1_image.png",
+        "video": "video_no_voice.mp4",
+    },
+
+    # case 6 (horizon)
+    6: {
+        "metrics": {
+            "hr": (76, 82),
+            "hrv": (22, 28),
+            "resp": (16, 20),
+            "temp": (30.8, 31.4),
+            "eda": (5.0, 6.3),
+
+            "blink": (9, 13),
+            "pupil": (2.8, 3.5),
+            "fixation": (4.2, 7.8),
+            "gaze": (14, 26),
+        },
+
+        "index": {
+            "name": "Ocular Horizon Depletion Index",
+            "range": (85, 89),
+        },
+
+        "treatment": "Horizon Restoration",
+
+        "description": [
+            "Supervised access to the Botani Vista Greenhouse",
+            "Extended viewing corridors with layered botanical environments",
+            "25-minute uninterrupted exposure to distant sightlines",
+            "Panoramic viewing sectors available through Sanctuary Tier access",
+            "Visual environments calibrated for spatial depth and horizon exposure",
+        ],
+
+        "closing": [
+            "Your visual wellness deserves room to grow.",
+        ],
+
+        "icon": "rec1_image.png",
+        "video": "video_no_voice.mp4",
+    },
+
+    # case 7 (rainfall)
+    7: {
+        "metrics": {
+            "hr": (87, 94),
+            "hrv": (14, 20),
+            "resp": (21, 25),
+            "temp": (30.3, 30.9),
+            "eda": (9.2, 11.3),
+
+            "conductance_response": (1.8, 4.6),
+            "stimulus_recovery": (12.0, 24.0),
+            "breath_variability": (21.0, 34.0),
+        },
+
+        "index": {
+            "name": "Environmental Weather Aversion Index",
+            "range": (74, 78),
+        },
+
+        "treatment": "Rainfall Reset",
+
+        "description": [
+            "Controlled precipitation immersion at the Botani Hydrotherapy Centre",
+            "Simulated rainfall, ambient precipitation acoustics, and humidity exposure",
+            "20-minute guided weather acclimatization session",
+            "Climate-controlled environment with monitored exposure conditions",
+            "Personalized precipitation intensity based on sensory comfort profile",
+            "Recommended exposure intensity: Level 02",
+        ],
+
+        "closing": [
+            "Experience the benefits of weather, without the risk.",
+        ],
+
+        "icon": "rec1_image.png",
+        "video": "video_no_voice.mp4",
+    },
 }
 
 # --- functions --- # 
@@ -222,19 +422,18 @@ def image_file_to_bytes(image_path):
 # --- assembling receipt! --- #
 # generate the random metric vals from the given ranges of the case 
 def generate_metrics(case):
-    ranges = case["metrics"]
-    return {
-        "hr": random.randint(*ranges["hr"]),
-        "hrv": random.randint(*ranges["hrv"]),
-        "resp": random.randint(*ranges["resp"]),
-        "temp": round(random.uniform(*ranges["temp"]), 1),
-        "sensory": random.randint(*ranges["sensory"]),
-        "vagal": random.randint(*ranges["vagal"]),
-        "ocular": random.randint(*ranges["ocular"]),
-        "circadian": random.randint(*ranges["circadian"]),
-        "recovery": random.randint(*ranges["recovery"]),
-    }
-import textwrap
+    metrics = {}
+    for key, value_range in case["metrics"].items():
+        if key == "temp":
+            metrics[key] = round(random.uniform(*value_range), 1)
+        elif key == "pupil":
+            metrics[key] = round(random.uniform(*value_range), 1)
+        elif key in ("eda", "spo2"):
+            metrics[key] = round(random.uniform(*value_range), 1)
+        else:
+            metrics[key] = random.randint(*value_range)
+    return metrics
+
 
 def print_line(text):
     return text_bytes(text + "\n")
@@ -269,17 +468,15 @@ def print_bullet(text):
 
 def print_metrics(metrics):
     result = bytearray()
-
-    result += print_line(f"Heart Rate: {metrics['hr']} bpm")
-    result += print_line(f"Heart Rate Variability: {metrics['hrv']} ms")
-    result += print_line(f"Respiratory Rate: {metrics['resp']} breaths/min")
-    result += print_line(f"Skin Temperature: {metrics['temp']:.1f} C")
-    result += print_line(f"Sensory Load Index: {metrics['sensory']}%")
-    result += print_line(f"Vagal-Autonomic Exhaustion: {metrics['vagal']}%")
-    result += print_line(f"Ocular Horizon Deprivation: {metrics['ocular']}%")
-    result += print_line(f"Circadian Desynchronization: {metrics['circadian']}%")
-    result += print_line(f"Enviro. Recovery Potential: {metrics['recovery']}%")
-
+    for key, value in metrics.items():
+        if key not in METRIC_FORMATS:
+            continue
+        label, unit, decimals = METRIC_FORMATS[key]
+        if decimals > 0:
+            value = f"{value:.{decimals}f}"
+        else:
+            value = str(value)
+        result += print_line(f"{label}: {value} {unit}")
     return bytes(result)
 
 def build_receipt(case_id):
@@ -308,11 +505,15 @@ def build_receipt(case_id):
     receipt += print_metrics(metrics)
     receipt += print_line("")
 
-    receipt += bold_on()
-    receipt += print_line("Primary concern:")
-    receipt += bold_off()
+    #index 
+    index_value = random.randint(*case["index"]["range"])
+    index_name = case["index"]["name"]
 
-    receipt += print_paragraph(case["concern"])
+    receipt += print_line("")
+    receipt += bold_on()
+    receipt += print_paragraph(f"{index_name}: {index_value}%")
+    receipt += bold_off()
+    receipt += print_line("")
 
     # treatment 
     receipt += text_size_normal()
