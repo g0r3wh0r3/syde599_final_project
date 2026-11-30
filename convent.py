@@ -7,6 +7,10 @@ from pathlib import Path
 import textwrap 
 import random
 import vlc 
+import threading
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import webbrowser
 
 # --- variables --- # 
 PORT = "COM6"
@@ -409,62 +413,126 @@ def send_print_data(ser, data):
 
     raise TimeoutError("timeout waiting for DONE")
 
-# video 
-def play_video(video_path):
-    video_path = str(video_path)
+# video stuff
+def play_video(video_filename):
+    print(f"playing video: {video_filename}")
 
-    player = vlc.MediaPlayer(video_path)
-    player.set_fullscreen(True)
+    VIDEO_FINISHED.clear()
+    VIDEO_STATE["video"] = video_filename
 
-    print(f"playing video: {video_path}")
+    # wait until browser reports video ended
+    while not VIDEO_FINISHED.wait(timeout=0.2):
+        pass
 
-    player.play()
+    print("video finished, projector should be black no w")
 
-    # Wait for VLC to actually begin playback
-    while player.get_state() in (vlc.State.NothingSpecial, vlc.State.Opening):
-        time.sleep(0.1)
 
-    # Wait until the video finishes
-    while player.get_state() not in (
-        vlc.State.Ended,
-        vlc.State.Error,
-        vlc.State.Stopped
-    ):
-        time.sleep(0.1)
 
-    player.stop()
-    print("video finished")
-# --- main progranm flow --- # 
+VIDEO_STATE = {"video": None}
+VIDEO_FINISHED = threading.Event()
+class PlayerHandler(BaseHTTPRequestHandler):
+
+    def do_GET(self):
+        if self.path == "/status":
+            response = json.dumps(VIDEO_STATE).encode()
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", len(response))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(response)
+
+        elif self.path == "/":
+            self.serve_file(BASE_DIR / "player.html", "text/html")
+
+        elif self.path.startswith("/video/"):
+            filename = self.path.split("/video/", 1)[1]
+            allowed_videos = {case["video"] for case in CASES.values()}
+            if filename not in allowed_videos:
+                self.send_error(404)
+                return
+
+            video_path = BASE_DIR / filename
+            if not video_path.exists():
+                self.send_error(404, "video not found")
+                return
+
+            self.serve_file(video_path, "video/mp4")
+
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if self.path == "/ended":
+            VIDEO_STATE["video"] = None
+            VIDEO_FINISHED.set()
+
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        else:
+            self.send_error(404)
+
+    def serve_file(self, path, content_type):
+        data = path.read_bytes()
+
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", len(data))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format, *args):
+        # ignore browser request crap in python terminal
+        pass
+
+
+def start_player_server():
+    server = ThreadingHTTPServer(("127.0.0.1", 8000),PlayerHandler)
+    thread = threading.Thread(target=server.serve_forever,daemon=True)
+    thread.start()
+    print("player server running")
+    return server
+
+# --- main program flow --- #
 if __name__ == "__main__":
+    player_server = start_player_server()
+
+    # open projector player 
+    webbrowser.open("http://127.0.0.1:8000")
+
     try:
-        with serial.Serial(PORT, BAUD, timeout=1) as ser:             
-            time.sleep(2.5) # wait for arduino resentting when serial connection opened
-            ser.reset_input_buffer() # clear startup messages from Arduino
-            print("arduino ready, waiting for button press...")
-    
+        with serial.Serial(PORT, BAUD, timeout=1) as ser:
+
+            time.sleep(2.5)
+            ser.reset_input_buffer()
+
+            print("arduino ready.")
+            print("waiting for button press...")
+
             while True:
-                line = ser.readline().decode(errors="ignore").strip()
+                line = ser.readline().decode(
+                    errors="ignore"
+                ).strip()
 
                 if line == "TRIGGER":
-                    print("button pressed, generating receipt...")
-
+                    print("button pressed, generating receip...")
 
                     case_id = random.choice(list(CASES.keys()))
-                
-                    video_path = BASE_DIR / CASES[case_id]["video"]
+
+                    # play video 
+                    video_path = CASES[case_id]["video"]
                     play_video(video_path)
-                    ser.reset_input_buffer()
 
+                    # printing receipt 
                     receipt_data, metrics = build_receipt(case_id)
-
-                    print(f"selected case: {case_id} - {CASES[case_id]['treatment']}")
-                    print(f"total receipt data: {len(receipt_data)} bytes")
+                    print( f"selected case: {case_id} - "f"{CASES[case_id]['treatment']}")
+                    print(f"receipt size: {len(receipt_data)} bytes")
                     print("generated metrics:", metrics)
-
                     send_print_data(ser, receipt_data)
-
-                    print("receip sent to arduino ")
-                    print("waiting for button press again..")
+                    print("receipt sent to printer.")
+                    print("waiting for button press...")
 
                 elif line:
                     print("arduino:", line)
@@ -473,4 +541,9 @@ if __name__ == "__main__":
         print("serial connection error:", e)
 
     except KeyboardInterrupt:
-        print("\nexit")
+        print("exited ")
+
+    finally:
+        player_server.shutdown()
+        player_server.server_close()
+

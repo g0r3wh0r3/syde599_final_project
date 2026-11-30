@@ -1,0 +1,76 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Botani Display</title>
+
+<style>
+    html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: black;
+        overflow: hidden;
+    }
+
+    video {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: black;
+    }
+</style>
+</head>
+
+<body>
+
+<video id="screen" playsinline></video>
+
+<script>
+const video = document.getElementById("screen");
+let currentVideo = null;
+
+// Start completely black
+video.style.display = "none";
+
+// Check Python for a video to play
+async function checkForVideo() {
+    try {
+        const response = await fetch("/status");
+        const data = await response.json();
+
+        if (data.video && data.video !== currentVideo) {
+            currentVideo = data.video;
+
+            video.src = "/video/" + data.video;
+            video.style.display = "block";
+            video.load();
+
+            await video.play();
+        }
+    } catch (err) {
+        // Python may not be ready yet; try again next cycle
+    }
+}
+
+// When playback finishes, return to black
+video.addEventListener("ended", async () => {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+
+    video.style.display = "none";
+    currentVideo = null;
+
+    await fetch("/ended", { method: "POST" });
+});
+
+// Check Python repeatedly
+setInterval(checkForVideo, 250);
+</script>
+
+</body>
+</html>
